@@ -9,7 +9,7 @@ Aplicación original de portfolio para organizar proyectos arquitectónicos, tar
 4. Visitá http://localhost:3000.
 5. Ejecutá `npm test` para correr las pruebas.
 
-No requiere npm install, MongoDB ni claves externas: utiliza Node.js y su módulo SQLite incorporado. La carpeta data contiene la base local generada en el primer arranque. Se cargan tres proyectos de ejemplo una sola vez.
+No requiere npm install, MongoDB ni claves externas: utiliza Node.js y su módulo SQLite incorporado. La carpeta data contiene la base local generada en el primer arranque. Desde la pantalla de acceso, elegí Explorar demo para obtener tres obras ficticias en una sesión independiente o creá una cuenta local de prueba.
 
 ## Qué podés hacer
 - Crear, editar y eliminar obras e indicar tipo, estado, cliente, ubicación, presupuesto y entrega.
@@ -29,10 +29,12 @@ ArqFlow/
 │   └── app.js           # Renderizado, eventos, llamadas fetch
 ├── src/
 │   ├── server.js        # Servidor HTTP y API REST
+│   ├── auth.js          # Autenticación y sesiones
 │   ├── db.js            # Esquema y datos iniciales SQLite
 │   └── domain.js        # Validación y cálculos de negocio
 ├── data/                # Base de datos local, ignorada por Git
 ├── tests/               # Pruebas de lógica y API
+├── render.yaml          # Configuración de demo para Render
 ├── package.json
 └── .gitignore
 ```
@@ -43,6 +45,9 @@ La interfaz solicita GET /api/dashboard mediante fetch. El servidor consulta SQL
 ## API
 | Método | URL | Acción |
 |---|---|---|
+| GET | /api/auth/session | Estado de sesión |
+| POST | /api/auth/demo | Sesión demo independiente |
+| POST | /api/auth/register, /api/auth/login, /api/auth/logout | Acceso y salida |
 | GET | /api/dashboard | Panel completo y métricas |
 | GET | /api/projects, /api/tasks, /api/expenses | Listar |
 | GET | /api/projects/:id, /api/tasks/:id, /api/expenses/:id | Consultar registro |
@@ -50,8 +55,13 @@ La interfaz solicita GET /api/dashboard mediante fetch. El servidor consulta SQL
 | PUT | /api/projects/:id, /api/tasks/:id, /api/expenses/:id | Modificar |
 | DELETE | /api/projects/:id, /api/tasks/:id, /api/expenses/:id | Eliminar |
 
-## Alcance de esta primera versión
-Es una aplicación local de demostración para una única persona. No incluye autenticación, roles, sincronización multiusuario, recuperación de contraseñas ni integración bancaria. No publicar una base con datos reales en internet. Antes de desplegar una versión pública, implementar autenticación y separar los datos por usuario; en Render, además configurar almacenamiento persistente o una base remota. Se puede migrar a MongoDB o PostgreSQL en una etapa posterior.
+## Acceso y despliegue
+- Contraseñas locales derivadas con scrypt y salt aleatoria, sesiones de duración limitada y cookies HttpOnly/SameSite; las sesiones de producción usan Secure.
+- Cada proyecto tiene owner_id. El servidor valida pertenencia también al consultar o modificar tareas y gastos.
+- La entrada demo genera un espacio con datos ficticios separado de otros usuarios. En Render el registro de cuentas reales está deshabilitado con ALLOW_REGISTRATION=false.
+- Render gratuito utiliza almacenamiento temporal: los datos y sesiones pueden perderse con reinicios o despliegues. No introducir información real. Una futura versión productiva necesitaría una base persistente, verificación de email, invitaciones/roles, recuperación de cuentas, monitoreo y auditoría de seguridad.
+- El archivo render.yaml define un Web Service gratuito con build npm test, start npm start, Node 24 y /api/health. No tiene dependencias de pago ni secretos.
+- La versión 2 utiliza un nuevo archivo SQLite data/arqflow-v2.sqlite para mantener intacta la base de la versión 1; no migra automáticamente esos datos.
 
 ## Aprendizaje
 En GUIA.md explicamos las piezas del proyecto, el recorrido de una operación CRUD y ejercicios para practicar sin limitarte a copiar código.

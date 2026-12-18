@@ -35,3 +35,12 @@ Node.js sigue siendo el lenguaje del servidor. SQLite permite que cualquiera eje
 - Agrega un filtro de prioridad a la vista de tareas y un test que compruebe un caso de negocio.
 
 Antes de presentar el proyecto, probá cada recorrido y explicá con tus palabras los componentes que comprendas.
+
+
+## 9. Segunda etapa: autenticación y despliegue
+
+auth.js controla el acceso. Al registrar una cuenta local de prueba, deriva una clave con scrypt y una sal aleatoria; la contraseña original no queda en la base. Al ingresar, una cookie HttpOnly identifica una sesión con vencimiento y el servidor compara su hash con el registro. Al cerrar sesión, elimina ese registro. No se trata de una auditoría de seguridad completa.
+
+En db.js agregamos users, sessions y owner_id. Cuando alguien intenta consultar un proyecto, el servidor verifica tanto el identificador solicitado como su propietario. Las tareas y gastos se verifican a través de su proyecto. Las pruebas simulan dos sesiones diferentes e intentan acceder a datos ajenos: la API debe rechazarlo.
+
+Para el portfolio, el acceso demo crea un espacio independiente con ejemplos. En Render gratuito no se guardan cuentas reales porque el almacenamiento es temporal. Los usuarios deben utilizar datos ficticios. En local, la variante con registro sirve para aprender el recorrido completo de autenticación.
