@@ -72,7 +72,8 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   try{db=await mongoStore(mongoUri(),process.env.MONGODB_DB||'arqflow');}
   catch(error){
    if(!secure)throw error;
-   console.error('MongoDB unavailable; starting demo only. Error type:',error.name,'code:',Number.isInteger(error.code)?error.code:'unknown');
+   const reason=/bad auth|authentication failed/i.test(error.message)?'authentication':/not authorized|not allowed|unauthorized/i.test(error.message)?'permissions':/index/i.test(error.message)?'index setup':'other';
+   console.error('MongoDB unavailable; starting demo only. Error type:',error.name,'code:',Number.isInteger(error.code)?error.code:'unknown','reason:',reason);
   }
  }
  const hasMongo=db?.kind==='mongo';
