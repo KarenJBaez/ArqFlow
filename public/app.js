@@ -1,53 +1,272 @@
-import {money,expenseCsv} from './report-format.js';
-const $=s=>document.querySelector(s);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const compact=n=>new Intl.NumberFormat('es-AR',{notation:'compact',maximumFractionDigits:1}).format(n);
-const date=s=>new Date(s+'T12:00:00').toLocaleDateString('es-AR',{day:'2-digit',month:'short'});
-const today=new Date();const isoToday=()=>new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
-const icons={dashboard:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',projects:'<path d="M3 7h7l2 2h9v11H3zM3 7V4h7l2 3h7v2"/>',tasks:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 8 2 2 4-4M8 15h8M8 18h5"/>',expenses:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',plus:'<path d="M12 5v14M5 12h14"/>',arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/>',check:'<path d="m5 12 4 4L19 6"/>',edit:'<path d="m15 5 4 4M4 20l5-1L21 7l-4-4L5 15z"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',building:'<path d="M4 21V8l8-5 8 5v13M2 21h20M9 21v-5h6v5M8 10h2m4 0h2"/>'};
-const icon=n=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[n]||''}</svg>`;
-document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));$('#today').textContent=today.toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'});
-const statusOptions=['Planificación','En obra','Finalizado'],stages=['Pendiente','En curso','Completada'],priorities=['Alta','Media','Baja'],types=['Vivienda unifamiliar','Reforma interior','Vivienda modular','Edificio','Otro'],categories=['Materiales','Mano de obra','Honorarios','Logística','Otros'];
-let state=null,search='',filter='',editing=null,noticeTimer,activeView='';
-const endpoint={project:'projects',task:'tasks',expense:'expenses'};
-async function api(path,options={}){const r=await fetch('/api/'+path,{...options,headers:{'Content-Type':'application/json',...options.headers}});const result=await r.json();if(r.status===401&&path!=='auth/session'){showLogin();throw Error('La sesión finalizó. Ingresá nuevamente.');}if(!r.ok)throw Error(result.error||'Error de conexión');return result;}
-function toast(s){const n=$('#notice');n.textContent=s;n.classList.add('visible');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.classList.remove('visible'),3000);}
-async function refresh(){state=await api('dashboard');render();}
-const projectName=id=>state.projects.find(p=>p.id===id)?.name||'Proyecto eliminado';
-const pill=(s)=>`<span class="pill ${({'En obra':'green','En curso':'green','Completada':'green','Finalizado':'green','Planificación':'neutral','Pendiente':'neutral','Alta':'red','Media':'amber','Baja':'neutral'})[s]||'neutral'}">${esc(s)}</span>`;
-const progress=p=>`<div class="track" role="progressbar" aria-label="Avance según tareas completadas" aria-valuenow="${p.progress}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p.progress}%"></span></div>`;
-const btn=(label,kind,css='primary')=>`<button class="button ${css}" data-new="${kind}">${icon('plus')}${label}</button>`;
-const projectCard=p=>`<article class="project-card"><div class="project-heading"><div class="project-icon">${icon('building')}</div>${pill(p.status)}</div><h3>${esc(p.name)}</h3><p>${esc(p.type)} · ${esc(p.location)}</p><div class="progress-label"><span>Avance de tareas</span><strong>${p.progress}%</strong></div>${progress(p)}<div class="project-foot"><div><small>Presupuesto</small><strong>${money(p.budget)}</strong></div><button class="small-button" data-edit="project" data-id="${p.id}">Editar ${icon('edit')}</button></div><div class="project-date">${icon('calendar')} Entrega: ${date(p.due)}</div><a class="report-link" href="/api/projects/${p.id}/report.pdf" download>${icon('download')} Descargar informe PDF</a></article>`;
-const sectionHead=(title,caption,action='')=>`<div class="section-heading"><div><h2>${title}</h2>${caption?`<p>${caption}</p>`:''}</div>${action}</div>`;
-const stats=(label,value,sub,i)=>`<article class="metric"><div class="metric-top"><span>${label}</span><div class="metric-icon">${icon(i)}</div></div><strong>${value}</strong><p>${sub}</p></article>`;
-const empty=s=>`<div class="empty">${esc(s)}</div>`;
-function dashboard(){const p=state.projects,ratio=state.budget?Math.round(state.spent/state.budget*100):0,upcoming=state.tasks.filter(t=>t.stage!=='Completada').slice(0,5);return `<div class="page-heading"><div><h1>Resumen del estudio</h1><p>Organizá tus obras, controlá los costos y seguí cada etapa.</p></div>${btn('Nuevo proyecto','project')}</div>
-<div class="metrics">${stats('Proyectos activos',state.activeProjects,`${state.totalProjects} proyectos en total`,'projects')}${stats('Tareas pendientes',state.pending,`${state.completed} tareas completadas`,'tasks')}${stats('Presupuesto total',money(state.budget),'Presupuesto de todos los proyectos','expenses')}${stats('Gastos registrados',money(state.spent),`${ratio}% del presupuesto total`,'expenses')}</div>
-<section class="section">${sectionHead('Proyectos','Seguimiento de tus obras','<a class="text-link" href="#projects">Ver proyectos '+icon('arrow')+'</a>')}<div class="project-grid">${p.length?p.slice(0,3).map(projectCard).join(''):empty('Creá tu primer proyecto.')}</div></section>
-<div class="lower-grid"><section class="panel">${sectionHead('Próximas tareas','Ordenadas por vencimiento','<a class="text-link" href="#tasks">Ver tablero '+icon('arrow')+'</a>')}<div class="upcoming">${upcoming.length?upcoming.map(t=>`<div class="upcoming-item"><button class="task-check" aria-label="Completar ${esc(t.title)}" data-complete="${t.id}">${icon('check')}</button><div><strong>${esc(t.title)}</strong><small>${esc(projectName(t.project_id))}</small></div><span class="task-date ${t.due<isoToday()?'late':''}">${date(t.due)}</span></div>`).join(''):empty('No tenés tareas pendientes.')}</div></section><section class="panel">${sectionHead('Control presupuestario','Gasto registrado por proyecto')}<div class="budget-bars">${p.length?p.map(x=>{const r=x.budget?Math.round(x.spent/x.budget*100):0;return `<div class="budget-row"><div><strong>${esc(x.name)}</strong><span>${money(x.spent)} / ${money(x.budget)}</span></div><div class="track ${x.spent>x.budget?'over':''}"><span style="width:${Math.min(100,r)}%"></span></div><small>${x.budget?r+'% utilizado':x.spent?'Sin presupuesto':'Sin movimientos'}</small></div>`;}).join(''):empty('No hay proyectos registrados.')}</div><a class="text-link" href="#expenses">Ver presupuestos ${icon('arrow')}</a></section></div>`;}
-function selectedProjects(){return state.projects.filter(p=>(!filter||p.status===filter)&&[p.name,p.client,p.location,p.type].join(' ').toLowerCase().includes(search.toLowerCase()));}
-function projects(){return `<div class="page-heading"><div><h1>Proyectos</h1><p>Administrá los datos, el presupuesto y las fechas de tus obras.</p></div>${btn('Nuevo proyecto','project')}</div><div class="toolbar"><label class="search-box">${icon('search')}<input id="search" placeholder="Buscar proyecto..." value="${esc(search)}"></label><label class="filter-label">Estado<select id="filter"><option value="">Todos</option>${statusOptions.map(s=>`<option ${filter===s?'selected':''}>${s}</option>`).join('')}</select></label></div><div id="project-results" class="project-grid">${selectedProjects().map(projectCard).join('')||empty('No se encontraron proyectos.')}</div>`;}
-function projectFilter(){return `<label class="filter-label">Proyecto<select id="filter"><option value="">Todos los proyectos</option>${state.projects.map(p=>`<option value="${p.id}" ${String(p.id)===filter?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`;}
-function taskCard(t){return `<article class="task-card"><div class="task-top">${pill(t.priority)}<button class="small-button" data-edit="task" data-id="${t.id}" aria-label="Editar tarea">${icon('edit')}</button></div><h3>${esc(t.title)}</h3><p>${esc(projectName(t.project_id))}</p><div class="task-meta">${icon('calendar')} <span class="${t.due<isoToday()&&t.stage!=='Completada'?'late':''}">${date(t.due)}</span></div><label class="task-status">Estado<select data-stage="${t.id}">${stages.map(s=>`<option ${t.stage===s?'selected':''}>${s}</option>`).join('')}</select></label></article>`;}
-function tasks(){const items=state.tasks.filter(t=>!filter||String(t.project_id)===filter);return `<div class="page-heading"><div><h1>Tablero de tareas</h1><p>Planificá actividades y actualizá su estado a medida que avanzan.</p></div>${btn('Nueva tarea','task')}</div><div class="toolbar">${projectFilter()}</div><div class="kanban">${stages.map(s=>{const own=items.filter(t=>t.stage===s);return `<section class="kanban-col"><div class="kanban-head"><h2><span class="stage-dot ${s==='Completada'?'done':s==='En curso'?'running':''}"></span>${s}</h2><span>${own.length}</span></div>${own.map(taskCard).join('')||empty('Sin tareas')}</section>`;}).join('')}</div>`;}
-function expenses(){const items=state.expenses.filter(e=>!filter||String(e.project_id)===filter),ps=state.projects.filter(p=>!filter||String(p.id)===filter),budget=ps.reduce((a,p)=>a+p.budget,0),spent=items.reduce((a,p)=>a+p.amount,0);return `<div class="page-heading"><div><h1>Presupuestos</h1><p>Registrá los gastos de obra y comparalos con el presupuesto previsto.</p></div>${btn('Registrar gasto','expense')}</div><div class="toolbar">${projectFilter()}<button class="button secondary" data-export>${icon('download')}Exportar CSV</button></div><div class="metrics three">${stats('Presupuesto',money(budget),'Total seleccionado','expenses')}${stats('Gastado',money(spent),'Gastos registrados','expenses')}${stats('Saldo',money(budget-spent),spent>budget?'Presupuesto excedido':'Disponible según registros','expenses')}</div><section class="panel expense-panel">${sectionHead('Registro de gastos',`${items.length} movimientos`)}<div class="table-scroll"><table><thead><tr><th>Concepto</th><th>Proyecto</th><th>Categoría</th><th>Fecha</th><th>Importe (ARS)</th><th></th></tr></thead><tbody>${items.map(e=>`<tr><td><strong>${esc(e.description)}</strong></td><td>${esc(projectName(e.project_id))}</td><td>${esc(e.category)}</td><td>${date(e.date)}</td><td>${money(e.amount)}</td><td><button class="small-button" data-edit="expense" data-id="${e.id}" aria-label="Editar gasto">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>${items.length?'':empty('Todavía no hay gastos registrados.')}</section>`;}
-const views={dashboard:['Resumen',dashboard],projects:['Proyectos',projects],tasks:['Tareas',tasks],expenses:['Presupuestos',expenses]};
-function render(){const view=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'dashboard';if(view!==activeView){filter='';search='';activeView=view;}$('#crumb').textContent='Estudio / '+views[view][0];document.querySelectorAll('[data-nav]').forEach(a=>{a.classList.toggle('active',a.dataset.nav===view);if(a.dataset.nav===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});$('#main').innerHTML=views[view][1]();}
-const input=(label,name,value='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" required ${extra}></label>`;
-const select=(label,name,options,value)=>`<label>${label}<select name="${name}" required>${options.map(o=>{const [v,t]=Array.isArray(o)?o:[o,o];return `<option value="${esc(v)}" ${String(v)===String(value)?'selected':''}>${esc(t)}</option>`;}).join('')}</select></label>`;
-function openEditor(kind,id){if(kind!=='project'&&!state.projects.length){toast('Primero creá un proyecto.');return;}const p=id?state[endpoint[kind]].find(x=>x.id===id):null;editing={kind,id};const projectOptions=state.projects.map(x=>[x.id,x.name]);$('#dialog-title').textContent=(id?'Editar ':'Nuevo ')+({project:'proyecto',task:'tarea',expense:'gasto'})[kind];const fields=kind==='project'?input('Nombre del proyecto','name',p?.name)+input('Cliente','client',p?.client)+input('Ubicación','location',p?.location)+select('Tipo','type',types,p?.type)+select('Estado','status',statusOptions,p?.status)+input('Presupuesto (ARS)','budget',p?.budget??0,'number','min="0" max="1000000000000" step="0.01"')+input('Fecha de entrega','due',p?.due||isoToday(),'date'):kind==='task'?select('Proyecto','project_id',projectOptions,p?.project_id||filter)+input('Nombre de la tarea','title',p?.title)+select('Estado','stage',stages,p?.stage)+select('Prioridad','priority',priorities,p?.priority||'Media')+input('Vencimiento','due',p?.due||isoToday(),'date'):select('Proyecto','project_id',projectOptions,p?.project_id||filter)+input('Concepto','description',p?.description)+input('Importe (ARS)','amount',p?.amount??'','number','min="0.01" max="1000000000000" step="0.01"')+select('Categoría','category',categories,p?.category)+input('Fecha','date',p?.date||isoToday(),'date');$('#fields').innerHTML=fields+(id?`<button class="delete-button" type="button" data-delete>Eliminar ${({project:'proyecto',task:'tarea',expense:'gasto'})[kind]}</button>`:'');$('#form-error').textContent='';$('#modal').showModal();}
-$('#editor').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('[type=submit]');btn.disabled=true;try{await api(endpoint[editing.kind]+(editing.id?'/'+editing.id:''),{method:editing.id?'PUT':'POST',body:JSON.stringify(Object.fromEntries(f))});$('#modal').close();await refresh();toast('Cambios guardados.');}catch(err){$('#form-error').textContent=err.message;}finally{btn.disabled=false;}});
-$('#close-modal').onclick=$('#cancel-modal').onclick=()=>$('#modal').close();
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!state)return;const d=b.dataset;if(d.new)openEditor(d.new);if(d.edit)openEditor(d.edit,Number(d.id));if('delete'in d){const extra=editing.kind==='project'?' También se eliminarán sus tareas y gastos.':'';if(confirm('¿Eliminar el registro?'+extra)){try{await api(endpoint[editing.kind]+'/'+editing.id,{method:'DELETE',body:'{}'});$('#modal').close();await refresh();toast('Registro eliminado.');}catch(err){$('#form-error').textContent=err.message;}}}if(d.complete){const task=state.tasks.find(t=>t.id===Number(d.complete));try{await api('tasks/'+task.id,{method:'PUT',body:JSON.stringify({...task,stage:'Completada'})});await refresh();toast('Tarea completada.');}catch(err){toast(err.message);}}if('export'in d){const csv=expenseCsv(state.expenses,projectName,filter);const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='arqflow-gastos.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);} });
-document.addEventListener('input',e=>{if(e.target.id==='search'){search=e.target.value;$('#project-results').innerHTML=selectedProjects().map(projectCard).join('')||empty('No se encontraron proyectos.');}});
-document.addEventListener('change',async e=>{if(e.target.id==='filter'){filter=e.target.value;render();}if(e.target.dataset.stage){const task=state.tasks.find(t=>t.id===Number(e.target.dataset.stage));try{await api('tasks/'+task.id,{method:'PUT',body:JSON.stringify({...task,stage:e.target.value})});await refresh();toast('Estado actualizado.');}catch(err){toast(err.message);render();}}});
-$('#menu').onclick=()=>document.querySelector('.sidebar').classList.toggle('open');window.addEventListener('hashchange',()=>{if(state){render();document.querySelector('.sidebar').classList.remove('open');$('#main').focus({preventScroll:true});window.scrollTo(0,0);}});
-let registering=false,registrationEnabled=false,accountEnabled=false,inviteRequired=false;
-function showLogin(){state=null;$('#app-shell').hidden=true;$('#auth-screen').hidden=false;$('#account-section').hidden=!accountEnabled;$('#register-toggle').hidden=!registrationEnabled;if($('#modal').open)$('#modal').close();}
-async function showApp(user){$('#auth-screen').hidden=true;$('#app-shell').hidden=false;$('#account-name').textContent=user.name;$('#account-detail').textContent=user.demo?'Datos ficticios · sesión temporal':'Espacio privado · proyectos guardados';$('#logout').textContent='Salir';await refresh();}
-async function enter(kind,body={}){const error=$('#auth-error');error.textContent='';const controls=[$('#demo-login'),$('#auth-submit')];controls.forEach(b=>b.disabled=true);try{const data=await api('auth/'+kind,{method:'POST',body:JSON.stringify(body)});$('#auth-form').reset();await showApp(data.user);}catch(e){error.textContent=e.message;}finally{controls.forEach(b=>b.disabled=false);}}
-$('#demo-login').onclick=()=>enter('demo');
-$('#auth-form').onsubmit=e=>{e.preventDefault();enter(registering?'register':'login',Object.fromEntries(new FormData(e.target)));};
-$('#register-toggle').onclick=()=>{registering=!registering;$('#auth-name-label').hidden=!registering;$('#auth-name').required=registering;$('#invite-label').hidden=!(registering&&inviteRequired);$('#auth-form').elements.invite.required=registering&&inviteRequired;$('#auth-submit').textContent=registering?'Crear cuenta':'Ingresar';$('#register-toggle').textContent=registering?'Ya tengo una cuenta':'Activar cuenta privada';$('#auth-form').elements.password.autocomplete=registering?'new-password':'current-password';};
-$('#logout').onclick=async()=>{try{await api('auth/logout',{method:'POST',body:'{}'});showLogin();}catch(e){toast(e.message);}};
-try{const session=await api('auth/session');registrationEnabled=session.allowRegistration;accountEnabled=session.accountEnabled;inviteRequired=session.inviteRequired;if(session.user)await showApp(session.user);else showLogin();}catch(e){$('#app-shell').hidden=false;$('#main').innerHTML=`<div class="empty"><h2>No pudimos conectar con ArqFlow</h2><p>${esc(e.message)}</p><button class="button primary" id="retry">Reintentar</button></div>`;$('#retry').onclick=()=>location.reload();}
+import { request } from './api.js';
+import { expenseCsv } from './report-format.js';
+import { $, esc, today, icon } from './utils.js';
+import { projectCard, empty } from './components.js';
+import { dashboard } from './dashboard.js';
+import { projects, selectedProjects } from './projects.js';
+import { tasks } from './tasks.js';
+import { expenses } from './expenses.js';
+import { editorFields } from './forms.js';
+
+// Configuración inicial
+document.querySelectorAll('[data-icon]').forEach((e) => (e.innerHTML = icon(e.dataset.icon)));
+$('#today').textContent = today.toLocaleDateString('es-AR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+
+// Estado y comunicación con el servidor
+let state = null,
+  search = '',
+  filter = '',
+  editing = null,
+  noticeTimer,
+  activeView = '';
+const endpoint = { project: 'projects', task: 'tasks', expense: 'expenses' };
+function api(path, options = {}) {
+  return request(path, options, showLogin);
+}
+function toast(s) {
+  const n = $('#notice');
+  n.textContent = s;
+  n.classList.add('visible');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => n.classList.remove('visible'), 3000);
+}
+async function refresh() {
+  state = await api('dashboard');
+  render();
+}
+const projectName = (id) => state.projects.find((p) => p.id === id)?.name || 'Proyecto eliminado';
+
+// Navegación entre pantallas
+const views = {
+  dashboard: ['Resumen', () => dashboard(state, projectName)],
+  projects: ['Proyectos', () => projects(state, filter, search)],
+  tasks: ['Tareas', () => tasks(state, filter, projectName)],
+  expenses: ['Presupuestos', () => expenses(state, filter, projectName)],
+};
+function render() {
+  const view = Object.hasOwn(views, location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
+  if (view !== activeView) {
+    filter = '';
+    search = '';
+    activeView = view;
+  }
+  $('#crumb').textContent = 'Estudio / ' + views[view][0];
+  document.querySelectorAll('[data-nav]').forEach((a) => {
+    a.classList.toggle('active', a.dataset.nav === view);
+    if (a.dataset.nav === view) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  $('#main').innerHTML = views[view][1]();
+}
+
+// Formularios de alta y edición
+function openEditor(kind, id) {
+  if (kind !== 'project' && !state.projects.length) {
+    toast('Primero creá un proyecto.');
+    return;
+  }
+  const p = id ? state[endpoint[kind]].find((x) => x.id === id) : null;
+  editing = { kind, id };
+  const projectOptions = state.projects.map((x) => [x.id, x.name]);
+  $('#dialog-title').textContent =
+    (id ? 'Editar ' : 'Nuevo ') + { project: 'proyecto', task: 'tarea', expense: 'gasto' }[kind];
+  const fields = editorFields(kind, p, projectOptions, filter);
+  $('#fields').innerHTML =
+    fields +
+    (id
+      ? /* HTML */ `
+          <button class="delete-button" type="button" data-delete>
+            Eliminar ${{ project: 'proyecto', task: 'tarea', expense: 'gasto' }[kind]}
+          </button>
+        `
+      : '');
+  $('#form-error').textContent = '';
+  $('#modal').showModal();
+}
+// Eventos de los formularios y las pantallas
+$('#editor').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target),
+    btn = e.target.querySelector('[type=submit]');
+  btn.disabled = true;
+  try {
+    await api(endpoint[editing.kind] + (editing.id ? '/' + editing.id : ''), {
+      method: editing.id ? 'PUT' : 'POST',
+      body: JSON.stringify(Object.fromEntries(f)),
+    });
+    $('#modal').close();
+    await refresh();
+    toast('Cambios guardados.');
+  } catch (err) {
+    $('#form-error').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('#close-modal').onclick = $('#cancel-modal').onclick = () => $('#modal').close();
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b || !state) return;
+  const d = b.dataset;
+  if (d.new) openEditor(d.new);
+  if (d.edit) openEditor(d.edit, Number(d.id));
+  if ('delete' in d) {
+    const extra = editing.kind === 'project' ? ' También se eliminarán sus tareas y gastos.' : '';
+    if (confirm('¿Eliminar el registro?' + extra)) {
+      try {
+        await api(endpoint[editing.kind] + '/' + editing.id, { method: 'DELETE', body: '{}' });
+        $('#modal').close();
+        await refresh();
+        toast('Registro eliminado.');
+      } catch (err) {
+        $('#form-error').textContent = err.message;
+      }
+    }
+  }
+  if (d.complete) {
+    const task = state.tasks.find((t) => t.id === Number(d.complete));
+    try {
+      await api('tasks/' + task.id, {
+        method: 'PUT',
+        body: JSON.stringify({ ...task, stage: 'Completada' }),
+      });
+      await refresh();
+      toast('Tarea completada.');
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+  if ('export' in d) {
+    const csv = expenseCsv(state.expenses, projectName, filter);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'arqflow-gastos.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'search') {
+    search = e.target.value;
+    $('#project-results').innerHTML =
+      selectedProjects(state, filter, search).map(projectCard).join('') ||
+      empty('No se encontraron proyectos.');
+  }
+});
+document.addEventListener('change', async (e) => {
+  if (e.target.id === 'filter') {
+    filter = e.target.value;
+    render();
+  }
+  if (e.target.dataset.stage) {
+    const task = state.tasks.find((t) => t.id === Number(e.target.dataset.stage));
+    try {
+      await api('tasks/' + task.id, {
+        method: 'PUT',
+        body: JSON.stringify({ ...task, stage: e.target.value }),
+      });
+      await refresh();
+      toast('Estado actualizado.');
+    } catch (err) {
+      toast(err.message);
+      render();
+    }
+  }
+});
+$('#menu').onclick = () => document.querySelector('.sidebar').classList.toggle('open');
+window.addEventListener('hashchange', () => {
+  if (state) {
+    render();
+    document.querySelector('.sidebar').classList.remove('open');
+    $('#main').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+});
+// Acceso a la cuenta y demo pública
+let registering = false,
+  registrationEnabled = false,
+  accountEnabled = false,
+  inviteRequired = false;
+function showLogin() {
+  state = null;
+  $('#app-shell').hidden = true;
+  $('#auth-screen').hidden = false;
+  $('#account-section').hidden = !accountEnabled;
+  $('#register-toggle').hidden = !registrationEnabled;
+  if ($('#modal').open) $('#modal').close();
+}
+async function showApp(user) {
+  $('#auth-screen').hidden = true;
+  $('#app-shell').hidden = false;
+  $('#account-name').textContent = user.name;
+  $('#account-detail').textContent = user.demo
+    ? 'Datos ficticios · sesión temporal'
+    : 'Espacio privado · proyectos guardados';
+  $('#logout').textContent = 'Salir';
+  await refresh();
+}
+async function enter(kind, body = {}) {
+  const error = $('#auth-error');
+  error.textContent = '';
+  const controls = [$('#demo-login'), $('#auth-submit')];
+  controls.forEach((b) => (b.disabled = true));
+  try {
+    const data = await api('auth/' + kind, { method: 'POST', body: JSON.stringify(body) });
+    $('#auth-form').reset();
+    await showApp(data.user);
+  } catch (e) {
+    error.textContent = e.message;
+  } finally {
+    controls.forEach((b) => (b.disabled = false));
+  }
+}
+$('#demo-login').onclick = () => enter('demo');
+$('#auth-form').onsubmit = (e) => {
+  e.preventDefault();
+  enter(registering ? 'register' : 'login', Object.fromEntries(new FormData(e.target)));
+};
+$('#register-toggle').onclick = () => {
+  registering = !registering;
+  $('#auth-name-label').hidden = !registering;
+  $('#auth-name').required = registering;
+  $('#invite-label').hidden = !(registering && inviteRequired);
+  $('#auth-form').elements.invite.required = registering && inviteRequired;
+  $('#auth-submit').textContent = registering ? 'Crear cuenta' : 'Ingresar';
+  $('#register-toggle').textContent = registering
+    ? 'Ya tengo una cuenta'
+    : 'Activar cuenta privada';
+  $('#auth-form').elements.password.autocomplete = registering
+    ? 'new-password'
+    : 'current-password';
+};
+$('#logout').onclick = async () => {
+  try {
+    await api('auth/logout', { method: 'POST', body: '{}' });
+    showLogin();
+  } catch (e) {
+    toast(e.message);
+  }
+};
+try {
+  const session = await api('auth/session');
+  registrationEnabled = session.allowRegistration;
+  accountEnabled = session.accountEnabled;
+  inviteRequired = session.inviteRequired;
+  if (session.user) await showApp(session.user);
+  else showLogin();
+} catch (e) {
+  $('#app-shell').hidden = false;
+  $('#main').innerHTML = /* HTML */ `
+    <div class="empty">
+      <h2>No pudimos conectar con ArqFlow</h2>
+      <p>${esc(e.message)}</p>
+      <button class="button primary" id="retry">Reintentar</button>
+    </div>
+  `;
+  $('#retry').onclick = () => location.reload();
+}

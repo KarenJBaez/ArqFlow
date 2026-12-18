@@ -26,7 +26,17 @@ ArqFlow/
 ├── public/
 │   ├── index.html       # Estructura HTML semántica
 │   ├── styles.css       # UI responsive con CSS
-│   └── app.js           # Renderizado, eventos, llamadas fetch
+│   ├── app.js           # Navegación, eventos y estado
+│   ├── api.js           # Comunicación HTTP con el servidor
+│   ├── dashboard.js     # Vista de resumen
+│   ├── projects.js      # Vista y búsqueda de obras
+│   ├── tasks.js         # Tablero de tareas
+│   ├── expenses.js      # Vista de presupuestos y gastos
+│   ├── forms.js         # Campos para crear y editar registros
+│   ├── components.js    # Tarjetas y elementos reutilizables
+│   ├── options.js       # Estados, tipos y categorías
+│   ├── utils.js         # Utilidades de interfaz
+│   └── report-format.js # Formato de importes, fechas y CSV
 ├── src/
 │   ├── server.js        # Servidor HTTP y API REST
 │   ├── auth.js          # Autenticación y sesiones
@@ -42,7 +52,7 @@ ArqFlow/
 ```
 
 ## Cómo funciona
-La interfaz solicita GET /api/dashboard mediante fetch. El servidor consulta SQLite, calcula indicadores mediante summarize y devuelve JSON. JavaScript dibuja las tarjetas y tablas con esos datos. Cuando se guarda un formulario, la interfaz envía POST/PUT con JSON a la API. La capa de dominio valida los datos antes de ejecutar una consulta parametrizada. Se vuelve a solicitar el panel para mostrar los nuevos resultados. La base conserva los registros después de cerrar el navegador.
+La interfaz solicita GET /api/dashboard mediante fetch. El servidor consulta MongoDB (o SQLite en la demo local), calcula indicadores mediante summarize y devuelve JSON. JavaScript dibuja las tarjetas y tablas con esos datos. Cuando se guarda un formulario, la interfaz envía POST/PUT con JSON a la API. La capa de dominio valida los datos antes de ejecutar una operación en la base de datos restringida al usuario. Se vuelve a solicitar el panel para mostrar los nuevos resultados. La base conserva los registros después de cerrar el navegador.
 
 ## API
 | Método | URL | Acción |
