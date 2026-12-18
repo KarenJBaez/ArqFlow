@@ -57,9 +57,26 @@ export function createApp(raw,{secure=false,allowRegistration=true,publicOrigin=
  if(!['/index.html','/styles.css','/app.js'].includes(path))return send(res,404,{error:'No encontrado.'});
  const contents=await readFile(resolve(root,'.'+path));res.writeHead(200,{'Content-Type':mime[extname(path)],'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});res.end(contents);
  }catch(error){if(error instanceof ValidationError)return send(res,400,{error:error.message});console.error('Request failed:',error.name);if(res.headersSent){res.end();return;}return send(res,500,{error:'No pudimos completar la operación.'});}});}
+export function mongoUri(env=process.env){
+ const uri=env.MONGODB_URI||'';
+ if(uri.includes('<db_password>')){
+  if(!env.MONGODB_PASSWORD)throw new Error('MongoDB password not configured');
+  return uri.replace('<db_password>',()=>encodeURIComponent(env.MONGODB_PASSWORD));
+ }
+ return uri;
+}
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const secure=process.env.NODE_ENV==='production',hasMongo=Boolean(process.env.MONGODB_URI);
- const db=hasMongo?await mongoStore(process.env.MONGODB_URI,process.env.MONGODB_DB||'arqflow'):sqliteStore(openDatabase(process.env.DB_PATH||'data/arqflow-v2.sqlite'));
+ const secure=process.env.NODE_ENV==='production';
+ let db;
+ if(process.env.MONGODB_URI){
+  try{db=await mongoStore(mongoUri(),process.env.MONGODB_DB||'arqflow');}
+  catch(error){
+   if(!secure)throw error;
+   console.error('MongoDB unavailable; starting demo only. Error type:',error.name);
+  }
+ }
+ const hasMongo=db?.kind==='mongo';
+ db??=sqliteStore(openDatabase(process.env.DB_PATH||(secure?'data/arqflow-demo.sqlite':'data/arqflow-v2.sqlite')));
  const ownerEmail=process.env.OWNER_EMAIL||'',registrationCode=process.env.REGISTRATION_CODE||'';
  const accountEnabled=!secure||hasMongo,allowRegistration=process.env.ALLOW_REGISTRATION!=='false'&&(!secure||(hasMongo&&ownerEmail&&registrationCode.length>=16));
  const server=createApp(db,{secure,accountEnabled,allowRegistration:Boolean(allowRegistration),ownerEmail,registrationCode,publicOrigin:process.env.PUBLIC_ORIGIN||process.env.RENDER_EXTERNAL_URL||''});server.listen(Number(process.env.PORT||3000),process.env.HOST||'127.0.0.1',()=>console.log('ArqFlow iniciado; almacenamiento '+db.kind));
