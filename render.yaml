@@ -14,4 +14,4 @@ services:
       - key: HOST
         value: 0.0.0.0
       - key: ALLOW_REGISTRATION
-        value: "true"
+        value: "false"

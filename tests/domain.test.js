@@ -20,7 +20,7 @@ test('demo sessions isolate data and protect API',async()=>fixture({},async(call
  assert.equal((await call('/api/tasks','POST',task,b.cookie)).status,400);
  assert.equal((await call('/api/projects','POST',project,a.cookie,{'Origin':'https://example.org'})).status,403);
  assert.equal((await call('/api/auth/logout','POST',{},a.cookie)).status,200);assert.equal((await call('/api/dashboard','GET',null,a.cookie)).status,401);
- const html=await fetch(base+'/');assert.equal(html.status,200);assert.match(await html.text(),/ArqFlow/);
+ const html=await fetch(base+'/');assert.equal(html.status,200);assert.match(await html.text(),/ArqFlow/);const formatter=await fetch(base+'/report-format.js');assert.equal(formatter.status,200);assert.match(formatter.headers.get('content-type'),/javascript/);assert.match(await formatter.text(),/export function expenseCsv/);
 }));
 test('account registration, hashed login and CRUD',async()=>fixture({},async(call,base,db)=>{
  const credentials={name:'Cuenta prueba',email:'test@example.com',password:'long-test-password'};

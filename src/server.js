@@ -54,7 +54,7 @@ export function createApp(raw,{secure=false,allowRegistration=true,publicOrigin=
  if(url.pathname.startsWith('/api/'))return send(res,404,{error:'Ruta no encontrada.'});
  if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});
  const path=url.pathname==='/'?'/index.html':url.pathname;
- if(!['/index.html','/styles.css','/app.js'].includes(path))return send(res,404,{error:'No encontrado.'});
+ if(!['/index.html','/styles.css','/app.js','/report-format.js'].includes(path))return send(res,404,{error:'No encontrado.'});
  const contents=await readFile(resolve(root,'.'+path));res.writeHead(200,{'Content-Type':mime[extname(path)],'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});res.end(contents);
  }catch(error){if(error instanceof ValidationError)return send(res,400,{error:error.message});console.error('Request failed:',error.name);if(res.headersSent){res.end();return;}return send(res,500,{error:'No pudimos completar la operación.'});}});}
 export function mongoUri(env=process.env){
