@@ -72,7 +72,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   try{db=await mongoStore(mongoUri(),process.env.MONGODB_DB||'arqflow');}
   catch(error){
    if(!secure)throw error;
-   console.error('MongoDB unavailable; starting demo only. Error type:',error.name);
+   console.error('MongoDB unavailable; starting demo only. Error type:',error.name,'code:',Number.isInteger(error.code)?error.code:'unknown');
   }
  }
  const hasMongo=db?.kind==='mongo';
