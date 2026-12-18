@@ -1,0 +1,37 @@
+# ArqFlow: cómo lo construimos
+
+## 1. La idea
+Necesitábamos demostrar una habilidad distinta a BuildCalc (cálculos en Flask) y Armando Arte (ecommerce con JS). ArqFlow organiza información que cambia durante una obra: proyectos, actividades, gastos. Elegimos una aplicación full-stack con una API real y almacenamiento local.
+
+## 2. El frontend
+index.html es el esqueleto: menú lateral, encabezado, contenido central y un diálogo de edición. No duplicamos páginas: los enlaces con hash (#projects, #tasks, #expenses) permiten cambiar la vista. styles.css maneja el diseño adaptable, la grilla de tarjetas, las columnas de tareas y la jerarquía visual. app.js tiene funciones de renderizado, eventos, formularios y fetch. El objeto state representa los datos que devolvió el servidor. No guarda la base real en el navegador.
+
+## 3. El backend
+server.js arranca un servidor HTTP de Node, sirve los tres archivos de frontend y distingue una solicitud API mediante su URL. createApp(db) separa la aplicación de la configuración del puerto para poder probarla con una base temporal. Los métodos GET, POST, PUT y DELETE representan las operaciones CRUD. Usamos JSON para transportar los datos y códigos HTTP para indicar éxito o error.
+
+## 4. La base de datos
+db.js usa SQLite, una base de datos relacional contenida en un archivo. Creamos tres tablas: projects, tasks y expenses. Las tareas y los gastos tienen project_id, una referencia al proyecto al que pertenecen. Las claves foráneas evitan registros huérfanos. Si se elimina una obra, se eliminan también sus tareas y gastos (la interfaz avisa antes). Las consultas parametrizadas separan los valores del código SQL.
+
+## 5. Reglas del negocio
+domain.js valida los campos y calcula los indicadores. Por ejemplo, si una obra tiene 4 tareas y 1 completada, el avance de tareas es 25%. Si su presupuesto es $100.000 y sus gastos suman $35.000, el saldo es $65.000. El porcentaje de tareas completadas no mide necesariamente el avance físico.
+
+## 6. Recorrido completo al crear una obra
+- La usuaria completa el formulario.
+- app.js arma un objeto con los valores y envía POST /api/projects.
+- server.js recibe y procesa el JSON.
+- projectInput en domain.js comprueba fechas, estados, textos y presupuesto.
+- SQLite inserta el registro y devuelve su identificador.
+- La API envía 201, y el frontend vuelve a pedir GET /api/dashboard.
+- La obra aparece en pantalla y conserva sus datos al recargar.
+
+## 7. Por qué SQLite en vez de MongoDB por ahora
+Node.js sigue siendo el lenguaje del servidor. SQLite permite que cualquiera ejecute la demo sin cuenta ni credenciales, guarda información realmente y no requiere instalar paquetes. MongoDB sería una opción para una versión remota; entonces migraríamos las funciones de acceso a datos y añadiríamos cuentas y permisos. No necesitamos fingir que algo existe todavía.
+
+## 8. Cómo practicar para una entrevista
+- Cambiá los estados de una tarea y explica por qué cambia el porcentaje.
+- Añadí una categoría de gasto nueva: ¿por qué hay que modificar interfaz, validación y, si corresponde, esquema?
+- Crea un proyecto con presupuesto cero. ¿Cómo evitamos dividir por cero?
+- Intenta guardar una fecha imposible y observa el error de validación.
+- Agrega un filtro de prioridad a la vista de tareas y un test que compruebe un caso de negocio.
+
+Antes de presentar el proyecto, probá cada recorrido y explicá con tus palabras los componentes que comprendas.
