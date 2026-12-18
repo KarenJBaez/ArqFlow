@@ -20,7 +20,7 @@ test('demo sessions isolate data and protect API',async()=>fixture({},async(call
  assert.equal((await call('/api/tasks','POST',task,b.cookie)).status,400);
  assert.equal((await call('/api/projects','POST',project,a.cookie,{'Origin':'https://example.org'})).status,403);
  assert.equal((await call('/api/auth/logout','POST',{},a.cookie)).status,200);assert.equal((await call('/api/dashboard','GET',null,a.cookie)).status,401);
- const html=await fetch(base+'/');assert.equal(html.status,200);assert.match(await html.text(),/ArqFlow/);
+ const html=await fetch(base+'/');assert.equal(html.status,200);assert.match(await html.text(),/ArqFlow/);const formatter=await fetch(base+'/report-format.js');assert.equal(formatter.status,200);assert.match(formatter.headers.get('content-type'),/javascript/);assert.match(await formatter.text(),/export function expenseCsv/);
 }));
 test('account registration, hashed login and CRUD',async()=>fixture({},async(call,base,db)=>{
  const credentials={name:'Cuenta prueba',email:'test@example.com',password:'long-test-password'};
@@ -36,4 +36,14 @@ test('account registration, hashed login and CRUD',async()=>fixture({},async(cal
 }));
 test('public demo disables registration and uses secure cookies',async()=>fixture({secure:true,allowRegistration:false},async(call)=>{
  const d=await call('/api/auth/demo','POST',{});assert.match(d.headers.get('set-cookie'),/Secure/);assert.equal((await call('/api/auth/register','POST',{name:'Test',email:'test@example.com',password:'long-pwd-example'})).status,403);
+}));
+
+ test('PDF reports are scoped to the owner and private setup requires invitation',async()=>fixture({ownerEmail:'owner@example.com',registrationCode:'very-long-test-invite'},async(call,base)=>{
+ const b={name:'Propietaria',email:'owner@example.com',password:'long-test-password'};
+ assert.equal((await call('/api/auth/register','POST',b)).status,403);
+ assert.equal((await call('/api/auth/register','POST',{...b,email:'other@example.com',invite:'very-long-test-invite'})).status,403);
+ const a=await call('/api/auth/register','POST',{...b,invite:'very-long-test-invite'});assert.equal(a.status,200);
+ const created=await call('/api/projects','POST',project,a.cookie);const id=created.data.id;
+ const response=await fetch(base+'/api/projects/'+id+'/report.pdf',{headers:{cookie:a.cookie}});assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'application/pdf');const bytes=Buffer.from(await response.arrayBuffer());assert.equal(bytes.subarray(0,4).toString(),'%PDF');
+ const stranger=await call('/api/auth/demo','POST',{});assert.equal((await fetch(base+'/api/projects/'+id+'/report.pdf',{headers:{cookie:stranger.cookie}})).status,404);
 }));

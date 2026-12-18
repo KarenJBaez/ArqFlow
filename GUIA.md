@@ -44,3 +44,6 @@ auth.js controla el acceso. Al registrar una cuenta local de prueba, deriva una 
 En db.js agregamos users, sessions y owner_id. Cuando alguien intenta consultar un proyecto, el servidor verifica tanto el identificador solicitado como su propietario. Las tareas y gastos se verifican a través de su proyecto. Las pruebas simulan dos sesiones diferentes e intentan acceder a datos ajenos: la API debe rechazarlo.
 
 Para el portfolio, el acceso demo crea un espacio independiente con ejemplos. En Render gratuito no se guardan cuentas reales porque el almacenamiento es temporal. Los usuarios deben utilizar datos ficticios. En local, la variante con registro sirve para aprender el recorrido completo de autenticación.
+
+## 10. MongoDB y PDF
+El adaptador storage.js ofrece una interfaz única para SQLite y MongoDB. MongoDB comparte los identificadores numéricos y guarda owner_id en cada documento. Los índices de expiración eliminan sesiones y documentos de demostración; los datos privados no tienen fecha de expiración. El reporte en report.js valida la propiedad del proyecto antes de generar el PDF con PDFKit. La descarga es directa desde el servidor y los informes incluyen información de proyecto, gastos y tareas.
