@@ -1,0 +1,28 @@
+name: Informes semanales
+on:
+  schedule:
+    # Viernes 17:13 hora argentina, margen para la cola de ejecución.
+    - cron: '13 20 * * 5'
+    - cron: '43 20 * * 5'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: arqflow-reportes-semanales
+  cancel-in-progress: false
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      JOB_SECRET: ${{ secrets.WEEKLY_JOB_SECRET }}
+    steps:
+      - name: Solicitar informes al servidor
+        shell: bash
+        run: |
+          if [ -z "$JOB_SECRET" ]; then
+            echo "Informes desactivados: falta configurar WEEKLY_JOB_SECRET."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 240 --retry 2 --retry-delay 20 \
+            -X POST -H "Authorization: Bearer $JOB_SECRET" \
+            https://arqflow-13uf.onrender.com/api/jobs/weekly

@@ -81,3 +81,24 @@ En GUIA.md explicamos las piezas del proyecto, el recorrido de una operación CR
 
 ### Configuración privada en Render (no subir secretos)
 Configurar MONGODB_URI, MONGODB_DB=arqflow, OWNER_EMAIL y REGISTRATION_CODE como variables de entorno privadas del servicio. El usuario de base de datos debe estar limitado a readWrite sobre arqflow. Restringir la red a las IP de salida informadas por Render. El código de invitación debe ser largo y aleatorio; compartirlo solo con la propietaria. Después de crear la cuenta privada puede desactivar nuevas altas con ALLOW_REGISTRATION=false. No compartir contraseñas ni cadenas de conexión en el repo.
+
+## Seguimiento por obra (v0.4)
+
+- En **Proyectos → Ver obra y checklist** se visualizan tareas con casillas, fechas, responsable, incidencia relativa, progreso parcial, observaciones y una foto JPG/PNG de hasta 550 KB.
+- Al crear una obra se puede generar un checklist editable de construcción tradicional, steel framing, contenedores o reforma. Son plantillas orientativas, no secuencias constructivas certificadas. Las fechas de las etapas inicialmente coinciden con la entrega; ajustar según cronograma real.
+- El avance es el promedio ponderado de los porcentajes registrados. Las incidencias se normalizan por su suma; no necesitan sumar 100. No representa avance certificado.
+- Las obras existentes no se modifican. Si no tienen tareas, se les puede cargar la plantilla desde el detalle.
+- Cada obra tiene invitaciones privadas de siete días. El propietario comparte el enlace, el invitado ingresa (o crea una cuenta con el correo invitado). El registro público permanece cerrado. Roles por obra: propietario, director (gestión sin eliminar la obra o administrar accesos), colaborador (actualiza estado, avances, notas y foto de tareas), cliente (solo lectura). El propietario puede revocar el acceso.
+- PDF actualizado y CSV existente. El PDF incorpora notas y fotos válidas.
+
+### Informes por correo
+
+El servicio de correo utiliza la API HTTPS de Resend, sin credenciales en el repositorio. Configurar un remitente habilitado para enviar a los destinatarios reales y estas variables privadas en Render:
+
+- `RESEND_API_KEY`: clave privada del proveedor.
+- `REPORT_FROM`: remitente verificado, por ejemplo `ArqFlow <informes@tu-dominio.example>`.
+- `WEEKLY_JOB_SECRET`: valor aleatorio de al menos 32 caracteres (por ejemplo generar localmente con `openssl rand -hex 32`). Guardarlo también como secret del repositorio con el mismo nombre, nunca en archivos públicos.
+
+Activar GitHub Actions para ejecutar `.github/workflows/informes-semanales.yml`. El flujo llama al endpoint protegido los viernes después de las 17:00 de Argentina, con un segundo intento a las 17:43. El alojamiento gratuito puede dormir y GitHub puede demorar ejecuciones; no garantiza una entrega a una hora exacta. Alternativamente programar un scheduler externo con POST autenticado a `/api/jobs/weekly`. No usar una URL con la clave como parámetro.
+
+Activar el envío por cada obra y opcionalmente escribir el correo de la cuenta propietaria; también reciben los miembros aceptados. No se envía desde la demo. Hay un botón manual y un historial de hasta 52 períodos; los destinatarios ya registrados para la semana se omiten. Se considera enviado cuando el proveedor acepta el mensaje, no confirma recepción. Si falla, el siguiente intento procesa los destinatarios pendientes. Los cambios corresponden a tareas actualizadas durante el período (sábado a viernes) y el PDF refleja el estado al generarlo. Las cifras no sustituyen certificados de avance. El envío permanece bloqueado hasta configurar remitente y secretos.

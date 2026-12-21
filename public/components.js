@@ -12,7 +12,7 @@ export const progress = (p) => /* HTML */ `
   <div
     class="track"
     role="progressbar"
-    aria-label="Avance según tareas completadas"
+    aria-label="Avance ponderado estimado"
     aria-valuenow="${p.progress}"
     aria-valuemin="0"
     aria-valuemax="100"
@@ -32,7 +32,7 @@ export const projectCard = (p) => /* HTML */ `
     <h3>${esc(p.name)}</h3>
     <p>${esc(p.type)} · ${esc(p.location)}</p>
     <div class="progress-label">
-      <span>Avance de tareas</span>
+      <span>Avance estimado</span>
       <strong>${p.progress}%</strong>
     </div>
     ${progress(p)}
@@ -41,11 +41,12 @@ export const projectCard = (p) => /* HTML */ `
         <small>Presupuesto</small>
         <strong>${money(p.budget)}</strong>
       </div>
-      <button class="small-button" data-edit="project" data-id="${p.id}">
+      <button ${['cliente','colaborador'].includes(p.role)?'hidden':''} class="small-button" data-edit="project" data-id="${p.id}">
         Editar ${icon('edit')}
       </button>
     </div>
     <div class="project-date">${icon('calendar')} Entrega: ${date(p.due)}</div>
+    <a class="button secondary checklist-link" href="#checklist/${p.id}">Ver obra y checklist</a>
     <a class="report-link" href="/api/projects/${p.id}/report.pdf" download>
       ${icon('download')} Descargar informe PDF
     </a>

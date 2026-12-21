@@ -53,15 +53,37 @@ export function projectInput(b) {
     opt(b.status, statuses, 'Estado'),
     number(b.budget, 'Presupuesto'),
     date(b.due),
+    b.system ? opt(b.system, ['Tradicional', 'Steel framing', 'Contenedores', 'Reforma'], 'Sistema') : '',
   ];
 }
 export function taskInput(b) {
+  const stage = opt(b.stage, stages, 'Estado');
+  const progress = stage === 'Completada' ? 100 : stage === 'Pendiente' ? 0 : number(b.progress ?? 0, 'Avance');
+  const weight = number(b.weight ?? 1, 'Incidencia', 0.01);
+  if (progress > 100 || weight > 100) throw new ValidationError('Avance o incidencia fuera de rango.');
+  const start = b.start ? date(b.start) : '';
+  if (start && start > date(b.due)) throw new ValidationError('El inicio debe ser anterior al vencimiento.');
+  if (b.photo && (typeof b.photo !== 'string' || b.photo.length > 750000 || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(b.photo)))
+    throw new ValidationError('La foto debe ser JPG o PNG de hasta 550 KB.');
+  if (b.photo) {
+    const bytes=Buffer.from(b.photo.split(',')[1],'base64');
+    const png=b.photo.startsWith('data:image/png');
+    if (bytes.length>550000 || (png && (bytes.length<24 || !bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) || bytes.readUInt32BE(16)>2400 || bytes.readUInt32BE(20)>2400)) || (!png && (bytes[0]!==255 || bytes[1]!==216)))
+      throw new ValidationError('Foto inválida o demasiado grande. Máximo 2400 px para PNG.');
+  }
+  const extra = (value, max) => value ? str(value, 'Detalle', max) : '';
   return [
     projectId(b.project_id),
     str(b.title, 'Tarea'),
     opt(b.stage, stages, 'Estado'),
     opt(b.priority, priorities, 'Prioridad'),
     date(b.due),
+    progress,
+    weight,
+    start,
+    extra(b.assignee, 120),
+    extra(b.notes, 1500),
+    extra(b.photo, 750000),
   ];
 }
 export function expenseInput(b) {
@@ -82,7 +104,7 @@ export function summarize(projects, tasks, expenses) {
       ...p,
       task_count: own.length,
       completed_tasks: done,
-      progress: own.length ? Math.round((done / own.length) * 100) : 0,
+      progress: own.length ? Math.round(own.reduce((sum,t) => sum + (t.weight ?? 1) * (t.stage === 'Completada' ? 100 : t.progress ?? 0), 0) / (own.reduce((sum,t) => sum + (t.weight ?? 1), 0) || 1)) : 0,
       spent: Math.round(spent * 100) / 100,
     };
   });

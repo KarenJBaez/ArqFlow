@@ -22,6 +22,22 @@ export function openDatabase(path = 'data/arqflow-v2.sqlite') {
     CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     description TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>0), category TEXT NOT NULL, date TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS project_owner ON projects(owner_id);`);
+  // Migración aditiva: conserva los registros de versiones anteriores.
+  const additions = {
+    projects: { system: "TEXT NOT NULL DEFAULT ''" },
+    tasks: { progress: 'REAL NOT NULL DEFAULT 0', weight: 'REAL NOT NULL DEFAULT 1',
+      start: "TEXT NOT NULL DEFAULT ''", assignee: "TEXT NOT NULL DEFAULT ''",
+      updated_at: "TEXT NOT NULL DEFAULT ''", notes: "TEXT NOT NULL DEFAULT ''", photo: "TEXT NOT NULL DEFAULT ''" },
+  };
+  for (const [table, fields] of Object.entries(additions)) {
+    const existing = db.prepare('PRAGMA table_info(' + table + ')').all().map(c => c.name);
+    for (const [field, definition] of Object.entries(fields))
+      if (!existing.includes(field)) db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + field + ' ' + definition);
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS project_settings (
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    data TEXT NOT NULL DEFAULT '{}'
+  );`);
   return db;
 }
 export function seedProjects(db, ownerId) {

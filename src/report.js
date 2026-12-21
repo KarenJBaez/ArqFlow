@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { money, reportDate } from '../public/report-format.js';
-export function projectReport(res, project, tasks, expenses) {
+export function projectReport(res, project, tasks, expenses, weekly = null) {
   const pdf = new PDFDocument({
     size: 'A4',
     margin: 48,
@@ -32,6 +32,12 @@ export function projectReport(res, project, tasks, expenses) {
       'Generado: ' +
         new Date().toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }),
     );
+  if (weekly) {
+    heading('Informe semanal · ' + weekly.start + ' al ' + weekly.end);
+    line('Variación de avance estimado: ' + (weekly.delta == null ? 'Sin informe anterior' : weekly.delta + ' puntos porcentuales'));
+    line('Tareas atrasadas: ' + weekly.overdue);
+    for (const change of weekly.changes) line(change);
+  }
   heading('Datos del proyecto');
   line('Cliente: ' + project.client);
   line('Ubicación: ' + project.location);
@@ -43,10 +49,9 @@ export function projectReport(res, project, tasks, expenses) {
       project.completed_tasks +
       ' de ' +
       project.task_count +
-      ' (' +
-      project.progress +
-      '%)',
+      ' tareas',
   );
+  line('Avance ponderado estimado: ' + project.progress + '%');
   line('Presupuesto previsto: ' + money(project.budget));
   line('Gastos registrados: ' + money(project.spent));
   line('Saldo: ' + money(project.budget - project.spent));
@@ -54,12 +59,21 @@ export function projectReport(res, project, tasks, expenses) {
     .moveDown(0.4)
     .fontSize(9)
     .fillColor('#68756d')
-    .text('El porcentaje corresponde a tareas completadas, no a avance físico certificado.');
+    .text('El avance pondera el progreso declarado y la incidencia configurada; no es avance físico certificado.');
   heading('Tareas');
   if (!tasks.length) line('Sin tareas registradas.');
   for (const t of tasks) {
     if (pdf.y > 710) pdf.addPage();
-    line(t.title + ' | ' + t.stage + ' | Prioridad ' + t.priority + ' | ' + reportDate(t.due));
+    line(t.title + ' | ' + t.stage + ' | ' + (t.stage === 'Completada' ? 100 : t.progress ?? 0) + '% | ' + reportDate(t.due));
+    if (t.assignee) line('Responsable: ' + t.assignee);
+    if (t.notes) line('Observaciones: ' + t.notes);
+    if (t.photo) {
+      try {
+        const bytes = Buffer.from(t.photo.split(',')[1], 'base64');
+        if (pdf.y > 520) pdf.addPage();
+        pdf.image(bytes, {fit:[230,150]}); pdf.moveDown();
+      } catch { line('Fotografía no disponible.'); }
+    }
   }
   heading('Gastos');
   if (!expenses.length) line('Sin gastos registrados.');

@@ -1,15 +1,31 @@
 import { MongoClient } from 'mongodb';
+import { ValidationError } from './domain.js';
 import { seedProjects } from './db.js';
 const columns = {
-  projects: ['name', 'client', 'location', 'type', 'status', 'budget', 'due'],
-  tasks: ['project_id', 'title', 'stage', 'priority', 'due'],
+  projects: ['name', 'client', 'location', 'type', 'status', 'budget', 'due', 'system'],
+  tasks: ['project_id', 'title', 'stage', 'priority', 'due', 'progress', 'weight', 'start', 'assignee', 'notes', 'photo', 'updated_at'],
   expenses: ['project_id', 'description', 'amount', 'category', 'date'],
 };
+const defaults = { system: '', progress: 0, weight: 1, start: '', assignee: '', notes: '', photo: '' };
+const normalized = (table, vals) => columns[table].map((key,i) => key === 'updated_at' ? new Date().toISOString() : vals[i] ?? defaults[key]);
 const scope = (t) =>
   t === 'projects' ? 'owner_id=?' : 'project_id IN (SELECT id FROM projects WHERE owner_id=?)';
 export function sqliteStore(db) {
   return {
     kind: 'sqlite',
+    getSettings(id) {
+      const row = db.prepare('SELECT data FROM project_settings WHERE project_id=?').get(id);
+      return row ? JSON.parse(row.data) : {};
+    },
+    setSettings(id, data) {
+      const current = this.getSettings(id);
+      if ((current.revision||0)!==(data.revision||0)) throw new ValidationError('La configuración cambió. Volvé a intentar.');
+      db.prepare('INSERT INTO project_settings(project_id,data) VALUES(?,?) ON CONFLICT(project_id) DO UPDATE SET data=excluded.data').run(id, JSON.stringify({...data,revision:(data.revision||0)+1}));
+    },
+    settingsList() {
+      return db.prepare('SELECT p.id,p.owner_id,s.data FROM project_settings s JOIN projects p ON p.id=s.project_id JOIN users u ON u.id=p.owner_id WHERE u.demo=0').all().map(r=>({id:r.id,owner_id:r.owner_id,...JSON.parse(r.data)}));
+    },
+    getProject(id) { return db.prepare('SELECT * FROM projects WHERE id=?').get(id); },
     findUser: (email) => db.prepare('SELECT * FROM users WHERE email=? AND demo=0').get(email),
     newUser(data) {
       const { lastInsertRowid } = db
@@ -27,7 +43,7 @@ export function sqliteStore(db) {
     sessionUser: (hash) =>
       db
         .prepare(
-          'SELECT u.id,u.name,u.demo FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?',
+          'SELECT u.id,u.name,u.demo,u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?',
         )
         .get(hash, Date.now()),
     setSession: (hash, id, expires) =>
@@ -47,6 +63,7 @@ export function sqliteStore(db) {
     find: (table, id, user) =>
       db.prepare('SELECT * FROM ' + table + ' WHERE id=? AND ' + scope(table)).get(id, user.id),
     create(table, user, vals) {
+      vals = normalized(table, vals);
       const cols = table === 'projects' ? ['owner_id', ...columns[table]] : columns[table],
         v = table === 'projects' ? [user.id, ...vals] : vals;
       return Number(
@@ -64,6 +81,7 @@ export function sqliteStore(db) {
       );
     },
     update(table, id, user, vals) {
+      vals = normalized(table, vals);
       return (
         db
           .prepare(
@@ -92,7 +110,7 @@ export async function mongoStore(uri, name = 'arqflow') {
   await client.connect();
   const db = client.db(name),
     c = (t) => db.collection(t),
-    opts = { projection: { _id: 0 } };
+    opts = { projection: { _id: 0, settings: 0 } };
   await db.command({ ping: 1 });
   for (const t of ['users', 'projects', 'tasks', 'expenses']) {
     await c(t).createIndex({ id: 1 }, { unique: true });
@@ -118,9 +136,20 @@ export async function mongoStore(uri, name = 'arqflow') {
     ...(id == null ? {} : { id }),
     ...(user.demo ? { expiresAt: { $gt: new Date() } } : {}),
   });
-  const doc = (table, vals) => Object.fromEntries(columns[table].map((f, i) => [f, vals[i]]));
+  const doc = (table, vals) => Object.fromEntries(columns[table].map((f, i) => [f, normalized(table, vals)[i]]));
   const s = {
     kind: 'mongo',
+    async getSettings(id) { return (await c('projects').findOne({id}, {projection:{settings:1}}))?.settings || {}; },
+    async setSettings(id, data) {
+      const revision=data.revision||0;
+      const filter=revision ? {id,'settings.revision':revision} : {id,'settings.revision':{$exists:false}};
+      const result=await c('projects').updateOne(filter, {$set:{settings:{...data,revision:revision+1}}});
+      if (!result.matchedCount) throw new ValidationError('La configuración cambió. Volvé a intentar.');
+    },
+    async settingsList() {
+      return (await c('projects').find({settings:{$exists:true}, expiresAt:{$exists:false}}, {projection:{id:1,owner_id:1,settings:1}}).toArray()).map(p=>({id:p.id,owner_id:p.owner_id,...p.settings}));
+    },
+    getProject: id => c('projects').findOne({id},opts),
     close: () => client.close(),
     findUser: (email) => c('users').findOne({ email, demo: 0 }, opts),
     async newUser(data) {
